@@ -1,0 +1,19 @@
+Package: climbR
+Type: Package
+Title: Run the CLIMB Process-Based Soil Water Model
+Version: 0.6.0
+Authors@R: person("Nusrat", "Jahan", email = "njahan5@lsu.edu", role = c("aut", "cre"))
+Description: Runs and calibrates the CLIMB process-based soil water model.
+    Provides station data, parameter calibration, model execution, validation
+    statistics, and standard diagnostic plots.
+License: MIT + file LICENSE
+URL: https://github.com/Nusratjahanbubly/climbR
+BugReports: https://github.com/Nusratjahanbubly/climbR/issues
+Encoding: UTF-8
+Depends: R (>= 4.1.0)
+Imports: ggplot2, parallel, patchwork, pso, Rcpp, terra, zoo
+LinkingTo: Rcpp
+Suggests: testthat (>= 3.0.0), knitr
+Config/testthat/edition: 3
+VignetteBuilder: knitr
+

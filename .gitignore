@@ -1,0 +1,14 @@
+.Rhistory
+.RData
+.Ruserdata
+.Rproj.user/
+*.Rcheck/
+*.tar.gz
+*.o
+*.so
+*.dll
+data-raw/
+validation/
+tests/benchmark-*.R
+tests/validate-*.R
+/CLIMB_model_parameters.csv

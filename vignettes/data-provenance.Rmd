@@ -1,0 +1,65 @@
+---
+title: "CLIMB prepared data and provenance"
+vignette: >
+  %\VignetteIndexEntry{CLIMB prepared data and provenance}
+  %\VignetteEngine{knitr::knitr}
+  %\VignetteEncoding{UTF-8}
+---
+
+## Why CLIMB distributes prepared station files
+
+CLIMB is a soil-water model package, not a raw-data processing interface. The
+installed station files are prepared research products so that users can run a
+supported station directly and reproducibly. The preprocessing scripts and
+methodology remain documented, but users do not need to repeat raster
+extraction, sensor screening, unit conversion, or missing-data handling.
+
+## Sources
+
+Daily meteorological and multi-depth soil-moisture observations originate from
+the U.S. Climate Reference Network (USCRN). CLARA-A3 supplies surface albedo,
+SoilGrids supplies sand, silt, and clay information for the surface and profile
+domains, and Global Aridity Index/PET version 3 supplies the aridity index.
+OpenET ensemble evapotranspiration is retained only for independent validation;
+it is not used to estimate CLIMB parameters.
+
+## Processing summary
+
+Invalid source values are converted to missing values and the meteorological
+series required by the model are prepared at daily resolution. Net radiation
+is estimated with station meteorology and monthly CLARA-A3 albedo. MIRA ET is
+derived from station meteorology and surface-temperature behavior and is used
+only by surface-flux-informed calibration.
+
+Profile observations at 5, 10, 20, 50, and 100 cm are screened for missingness
+and temporal consistency. Accepted sensors are assigned representative profile
+thicknesses using the midpoints between sensor depths. Their thickness-weighted
+mean forms the observed 0--100 cm profile soil moisture used by
+profile-informed calibration. A profile value is marked missing on dates where
+any sensor selected for that station lacks an original observation.
+
+OpenET dates are matched exactly to model dates. OpenET is evaluated only over
+the independent validation period. The standard output reports Pearson R and
+mean absolute error (MAE).
+
+## Redistribution authorization
+
+The package author, N. Jahan, prepared the station-level derivative files and
+has authorized their redistribution with this package for scientific use and
+reproducibility. Each underlying product retains its own attribution and terms;
+redistribution by this package does not replace or modify those source terms.
+Users should cite the original products and the CLIMB study when using the
+prepared data.
+
+## Normal use
+
+```{r, eval=FALSE}
+library(climbR)
+result <- run_climb_station(75)
+plot(result)
+```
+
+Advanced users may calibrate the differentiated surface--subsurface model with
+surface-flux or profile constraints, or select the homogeneous shared-parameter
+form. The homogeneous form retains its original bounds; the arid-region
+subsurface adjustment applies only to the differentiated parameterization.

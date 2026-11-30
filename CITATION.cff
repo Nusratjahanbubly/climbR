@@ -1,0 +1,13 @@
+cff-version: 1.2.0
+message: "If you use climbR in your research, please cite the software and the associated CLIMB model paper."
+title: "climbR: Conductance-Limited Moisture Balance Model"
+type: software
+authors:
+  - family-names: Jahan
+    given-names: Nusrat
+    email: njahan5@lsu.edu
+repository-code: "https://github.com/Nusratjahanbubly/climbR"
+url: "https://github.com/Nusratjahanbubly/climbR"
+license: MIT
+version: 0.6.0
+date-released: 2026-11-30

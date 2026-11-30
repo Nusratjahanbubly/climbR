@@ -1,0 +1,12 @@
+^data-raw$
+^climbR\.Rcheck$
+^climbR_[0-9.]+\.tar\.gz$
+^CLIMB_model_parameters\.csv$
+^tests/benchmark-.*\.R$
+^tests/validate-.*\.R$
+^vignettes/\.RData$
+^docs$
+^\.github$
+^\.gitignore$
+^CITATION\.cff$
+^LICENSE\.md$

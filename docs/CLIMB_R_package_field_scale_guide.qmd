@@ -1,0 +1,465 @@
+---
+title: "A Field-Scale Guide to the CLIMB R Package"
+format:
+  html:
+    toc: true
+    toc-depth: 3
+    number-sections: true
+    embed-resources: true
+    self-contained-math: true
+    code-fold: true
+    code-summary: "Show code"
+    fig-align: center
+bibliography: references.bib
+execute:
+  echo: true
+  warning: false
+  message: false
+---
+
+## Model Description
+
+### Conceptual Basis of CLIMB
+
+Soil moisture connects precipitation, subsurface water storage, evapotranspiration (ET), runoff, and leakage. However, water stored within a soil profile is not necessarily equally available for contemporary exchange with the atmosphere. Deep layers may contain substantial water while contributing little to ET, whereas shallower or wetter layers may exert a stronger control on land--atmosphere exchange.
+
+The **Conductance-Limited Moisture Balance (CLIMB)** model represents this distinction using a vertically discretized, mass-conservative soil-water balance. CLIMB simulates water storage and movement through five soil layers while allowing atmospheric coupling and ET extraction to respond dynamically to the evolving moisture profile. The framework is process-guided: its parameters describe effective landscape-scale behavior rather than pore-scale hydraulic properties.
+
+The modeled soil profile extends from the land surface to a depth of 1,000 mm. It consists of a 0--50 mm surface layer and four subsurface layers spanning 50--100, 100--200, 200--500, and 500--1,000 mm.
+
+![Conceptual framework of CLIMB. Panel (a) shows the five-layer soil profile, water-balance fluxes, and separate surface and subsurface hydrologic response functions. Here, $P$ is precipitation, $I$ is infiltration, $Q$ is runoff, $ET$ is evapotranspiration, and $L$ is leakage. Panel (b) illustrates how the atmosphere-coupled portion of the soil profile and the vertical preference for ET extraction can change as moisture availability evolves through time. Plant-development stages are shown conceptually; CLIMB does not explicitly simulate phenology, root growth, or a prescribed rooting depth.](figures/CLIMB_conceptual_framework.png){#fig-climb-framework width=100%}
+
+Water storage in layer $i$ is
+
+$$
+S_i[t]=SM_i[t]z_i,
+$$
+
+where $S_i[t]$ is water storage in layer $i$ at time $t$ (mm),
+$SM_i[t]$ is volumetric soil moisture, and $z_i$ is the thickness
+of layer $i$ (mm). Total profile storage is therefore
+
+$$
+S_{\mathrm{tot}}[t]=\sum_{i=1}^{5}SM_i[t]z_i.
+$$
+
+At each time step, the change in total profile storage follows the
+water-balance relationship
+
+$$
+\Delta S_{\mathrm{tot}}[t]
+=
+P[t]-Q[t]-ET[t]-L[t],
+$$
+
+where $P$ is precipitation, $Q$ is runoff, $ET$ is
+evapotranspiration, and $L$ is leakage from the bottom of the modeled
+profile. This formulation maintains mass conservation while allowing the
+hydrologic response and atmospheric influence of individual layers to vary
+with their moisture conditions.
+
+
+
+### MIRA Evapotranspiration Framework
+
+Daily evapotranspiration used for calibration is estimated using the Mixed Regime Adaptive (MIRA) framework [@sehgal2026mira]. MIRA combines Priestley--Taylor potential evapotranspiration (PET) with a thermal land--atmosphere coupling diagnostic derived independently from observed surface and air temperatures.
+
+Priestley--Taylor PET is calculated as
+
+$$
+PET[t]=\alpha\left(\frac{R_n[t]}{\lambda}\right)
+\left(\frac{\Delta[t]}{\Delta[t]+\gamma}\right),
+$$
+
+where $R_n$ is net radiation, $\lambda$ is latent heat of vaporization, $\Delta$ is the slope of the saturation-vapor-pressure curve, $\gamma$ is the psychrometric constant, and $\alpha$ is the Priestley--Taylor coefficient.
+
+MIRA estimates landscape heat conductance from the diurnal temperature contrast:
+
+$$
+C_{L,\mathrm{MIRA}}[t]=
+\frac{A_{sr}-A_s[t]}{A_{sr}-A_a[t]},
+$$
+
+where $A_s$ and $A_a$ are the daily land-surface and near-surface air-temperature amplitudes, respectively, and $A_{sr}$ is the site-specific dry-reference surface-temperature amplitude. Conductance blends the non-equilibrium and equilibrium evaporative fractions:
+
+$$
+EF[t]=\left(1-C_{L,\mathrm{MIRA}}[t]\right)EF_{NE}[t]
++C_{L,\mathrm{MIRA}}[t]EF_E[t],
+$$
+
+with
+
+$$
+EF_{NE}[t]=rh[t]C_{L,\mathrm{MIRA}}[t],
+\qquad
+EF_E[t]=\frac{rh[t]\varepsilon[t]}{rh[t]\varepsilon[t]+1},
+$$
+
+where $rh$ is relative humidity expressed as a fraction. The thermodynamic equilibrium parameter is
+
+$$
+\varepsilon[t]=\delta[t]\left(\frac{\lambda}{c_p}\right),
+\qquad
+\delta[t]=
+\left.\frac{dq^{*}(T,P)}{dT}\right|_{T=T_{mean}[t]},
+$$
+
+where $\delta[t]$ is the temperature derivative of saturated specific humidity and $c_p$ is the specific heat of air. Calibration ET is then
+
+$$
+ET_{\mathrm{MIRA}}[t]=EF[t]\times PET[t].
+$$
+
+MIRA diagnoses conductance from thermal observations, whereas CLIMB derives conductance from simulated soil moisture. Thus, $ET_{\mathrm{MIRA}}$ provides an independent ET target for calibrating CLIMB.
+
+### Hydrologic Response Functions
+
+Here, $SM$ denotes volumetric soil moisture (mm$^3$ mm$^{-3}$). CLIMB links gravity drainage, landscape heat conductance, and ET extraction to three shared effective thresholds: $SM_{TD}$, the dry limit of coupling and extraction; $SM_{WT}$, the onset of drainage and full water availability; and $SM_{cap}$, the wet-storage limit (Figure @fig-hydrologic-response).
+
+![Schematic CLIMB hydrologic responses. (a) Gravity drainage begins above $SM_{WT}$ and reaches its maximum at $SM_{cap}$. (b) Landscape heat conductance rises from moisture-limited toward energy-limited conditions. (c) Baseline ET accessibility declines with depth.](figures/schematic_hydrologic_response.png){#fig-hydrologic-response width=100%}
+
+For either the surface or subsurface domain, potential gravity drainage is
+
+$$
+D=k_D\left[\max\left(0,\frac{SM-SM_{WT}}{SM_{cap}-SM_{WT}}\right)\right]^b,
+$$
+
+where $k_D$ is the maximum effective drainage rate and $b$ controls response curvature. Actual transfer is limited by drainable water and receiving-layer capacity; drainage from the deepest layer becomes leakage.
+
+For domain $d\in\{s,ss\}$, conductance is calculated from the pre-ET moisture state as
+
+$$
+C_{L,d}[t]=m_r\left(SM_{WT,d}-SM_{TD,d}\right)
+\left[
+1-e^{-m_r\left(
+\frac{SM_d^{*}[t]-SM_{TD,d}}
+{SM_{WT,d}-SM_{TD,d}}
+\right)}
+\right],
+$$
+
+and bounded to $[0,1]$. Here, $m_r$ controls the curvature and attainable magnitude of the response, $SM_s^{*}$ is surface-layer moisture, and $SM_{ss}^{*}$ is the thickness-weighted subsurface moisture. The effective profile conductance is
+
+$$
+C_L[t]=\sqrt{C_{L,s}[t]\times C_{L,ss}[t]},
+$$
+
+so low conductance in either domain constrains land--atmosphere coupling.
+
+Relative water availability in layer $i$ is
+
+$$
+A_i[t]=\frac{SM_i^{*}[t]-SM_{TD}}{SM_{WT}-SM_{TD}},
+\qquad i=1,\ldots,5,
+$$
+
+where $SM_i^{*}[t]$ is soil moisture after rainfall routing and before ET extraction. $A_i[t]$ is bounded between 0 and 1: layers at or below $SM_{TD}$ have zero availability, whereas layers at or above $SM_{WT}$ are fully available. The unnormalized preference and normalized extraction weight are
+
+$$
+R_i[t]=\omega_iA_i[t]^q,
+\qquad
+W_i^{ET}[t]=\frac{R_i[t]}
+{\displaystyle\sum_{j=1}^{5}R_j[t]},
+$$
+
+and potential layer-wise extraction is
+
+$$
+ET_i[t]=W_i^{ET}[t]ET[t].
+$$
+
+Here, $\omega_i$ is baseline accessibility and $q$ controls preference for wetter layers. Actual extraction is limited to water above $SM_{TD}$; unmet demand is redistributed among layers that remain active.
+
+Daily precipitation is routed through internal storm substeps. Runoff occurs only after downward transfer and when surface storage exceeds $SM_{cap,s}z_1$. ET is then extracted, followed by redistribution during the rain-free period.
+
+### Model Outputs and Atmosphere-Coupled Soil Moisture
+
+CLIMB reports three complementary soil-moisture states:
+
+- **`SMs`**: moisture in the 0--50 mm surface layer;
+- **`SMp`**: thickness-weighted moisture over the full 0--1,000 mm profile;
+- **`SMacp`**: moisture in the dynamically atmosphere-coupled portion of the profile.
+
+Bulk profile moisture is
+
+$$
+SM_p[t]=\frac{\displaystyle\sum_{i=1}^{5}SM_i[t]z_i}
+{\displaystyle\sum_{i=1}^{5}z_i}.
+$$
+
+Atmosphere-coupled weights combine layer thickness, baseline accessibility, and the linear availability term defined above:
+
+$$
+W_i^{acp}[t]=
+\frac{z_i\omega_iA_i[t]}
+{\displaystyle\sum_{j=1}^{5}z_j\omega_jA_j[t]},
+$$
+
+and
+
+$$
+SM_{acp}[t]=\sum_{i=1}^{5}W_i^{acp}[t]SM_i[t].
+$$
+
+If all layers have zero availability, baseline depth-weighted accessibility is used. Unlike $W_i^{ET}$, $W_i^{acp}$ does not partition ET and does not include the extraction exponent $q$. Thus, `SMp` represents bulk profile storage, whereas `SMacp` diagnoses the moisture state most connected to atmospheric exchange.
+
+Other outputs include layer moisture, PET, ET and layer-wise extraction, infiltration, runoff, interlayer drainage, leakage, conductance, and the corresponding dynamic weights.
+
+## Field-Scale Application
+
+This guide uses U.S. Climate Reference Network station 75
+(`LA_Lafayette_13_SE`) to demonstrate four field-scale uses of the CLIMB R
+package. Keeping the station fixed makes the effect of calibration information
+and parameter structure easier to interpret.
+
+### Package Setup and Available Data
+
+Load CLIMB and inspect the packaged station catalog.
+
+```{r}
+#| label: setup
+
+library(climbR)
+```
+
+```{r}
+#| label: list-stations
+
+stations <- list_climb_stations()
+head(stations)
+```
+
+The package provides analysis-ready daily forcing and observations. Users can
+therefore begin with the model rather than repeat the full data-preprocessing
+workflow.
+
+| Variable | Meaning | Unit | Role |
+|:---|:---|:---|:---|
+| `date` | Observation date | date | Time index |
+| `precipitation` | Daily precipitation | mm day^-1^ | Meteorological forcing |
+| `net_radiation` | Daily net radiation | MJ m^-2^ day^-1^ | Meteorological forcing |
+| `air_temperature` | Daily mean air temperature | degrees C | Meteorological forcing |
+| `relative_humidity` | Daily relative humidity | % | Meteorological forcing |
+| `SMs_obs` | Observed 0--50 mm soil moisture | mm^3^ mm^-3^ | Initialization, calibration, and validation |
+| `SMp_obs` | Thickness-weighted 0--1,000 mm soil moisture | mm^3^ mm^-3^ | Profile calibration and validation |
+| `ET_obs` | MIRA evapotranspiration | mm day^-1^ | Surface-flux calibration |
+| `OpenET_obs` | OpenET ensemble evapotranspiration | mm day^-1^ | Independent validation only |
+
+```{r}
+#| label: retrieve-inputs
+
+station_id <- 75
+forcing <- get_climb_forcing(station_id)
+head(forcing)
+```
+
+### Approach 1: Ready-to-Run Simulation
+
+This is the recommended starting point. `run_climb_station()` retrieves the
+prepared inputs and the already optimized station parameters, runs CLIMB, and
+returns the simulation without recalibrating the model.
+
+```{r}
+#| label: ready-run
+
+ready_result <- run_climb_station(
+  station_id = station_id,
+  make_plot = FALSE
+)
+
+ready_result
+ready_result$metrics
+```
+
+```{r}
+#| label: fig-ready-run
+#| fig-cap: "Ready-to-run CLIMB simulation using the packaged optimized parameters."
+#| fig-width: 12
+#| fig-height: 14
+
+plot_climb(ready_result, output_dir = NULL)
+```
+
+The standard figure shows surface soil moisture, profile soil moisture,
+atmosphere-coupled profile moisture, ET, and precipitation/runoff. Validation
+annotations are intentionally limited to correlation (`R`) and mean absolute
+error (`MAE`). ET statistics use OpenET as an independent observation.
+
+### Approach 2: Surface-Flux Calibration
+
+Surface-flux calibration estimates the differentiated 13-parameter model using
+surface soil moisture, MIRA ET, and the water-balance constraint. OpenET is not
+part of the objective function.
+
+```{r}
+#| label: surface-flux-calibration
+#| cache: true
+
+surface_fit <- calibrate_climb(
+  station_id = station_id,
+  calibration = "surface_flux",
+  parameterization = "surface_subsurface",
+  cores = 1,
+  seed = 100
+)
+
+surface_fit
+```
+
+```{r}
+#| label: surface-flux-run
+
+surface_result <- run_climb(
+  forcing = forcing,
+  parameters = surface_fit[1, ]
+)
+
+surface_result$metrics
+```
+
+```{r}
+#| label: fig-surface-flux
+#| fig-cap: "CLIMB simulation following surface-flux calibration."
+#| fig-width: 12
+#| fig-height: 14
+
+plot_climb(surface_result, output_dir = NULL)
+```
+
+For arid and hyperarid stations, the package applies the targeted differentiated
+subsurface bounds automatically. The climate-dependent effective storm duration
+(`dstorm`) is retained.
+
+### Approach 3: Profile-Informed Calibration
+
+Profile-informed calibration uses both the surface observation and the
+thickness-weighted 0--1,000 mm profile observation. It is intended for sites
+where deeper measurements are available and provides a direct way to examine
+whether profile information reduces equifinality.
+
+The objective assigns weights of 0.40 to surface soil moisture, 0.40 to profile
+soil moisture, and 0.20 to water balance. Bias penalties are 0.50 for the
+surface and 0.75 for the profile.
+
+```{r}
+#| label: profile-calibration
+#| cache: true
+
+profile_fit <- calibrate_climb(
+  station_id = station_id,
+  calibration = "profile",
+  parameterization = "surface_subsurface",
+  cores = 1,
+  seed = 100
+)
+
+profile_fit
+```
+
+```{r}
+#| label: profile-run
+
+profile_result <- run_climb(
+  forcing = forcing,
+  parameters = profile_fit[1, ]
+)
+
+profile_result$metrics
+```
+
+```{r}
+#| label: fig-profile
+#| fig-cap: "CLIMB simulation following profile-informed calibration."
+#| fig-width: 12
+#| fig-height: 14
+
+plot_climb(profile_result, output_dir = NULL)
+```
+
+### Approach 4: Homogeneous-Parameter Exploration
+
+The homogeneous formulation asks whether the surface and subsurface domains can
+be represented by one shared set of hydraulic parameters. It estimates eight
+parameters: `wp`, `cp`, `mr`, `por`, `b`, `Ks`, `q`, and `dstorm`.
+
+The supplied homogeneous bounds are preserved. Climate-dependent `dstorm`
+remains active, but the differentiated model's arid subsurface rule is not
+imposed on the shared parameters. Homogeneous arid-station behavior should be
+evaluated before designing any specialized homogeneous bounds.
+
+```{r}
+#| label: homogeneous-calibration
+#| cache: true
+
+homogeneous_fit <- calibrate_climb(
+  station_id = station_id,
+  calibration = "surface_flux",
+  parameterization = "homogeneous",
+  cores = 1,
+  seed = 100
+)
+
+homogeneous_fit
+```
+
+```{r}
+#| label: homogeneous-run
+
+homogeneous_result <- run_climb(
+  forcing = forcing,
+  parameters = homogeneous_fit[1, ]
+)
+
+homogeneous_result$metrics
+```
+
+```{r}
+#| label: fig-homogeneous
+#| fig-cap: "CLIMB simulation using the homogeneous parameter structure."
+#| fig-width: 12
+#| fig-height: 14
+
+plot_climb(homogeneous_result, output_dir = NULL)
+```
+
+### Interpreting the Four Approaches
+
+The ready-to-run approach is designed for immediate use and reproducibility.
+Surface-flux calibration re-estimates the standard model using surface moisture
+and MIRA ET. Profile-informed calibration adds deeper soil-moisture information
+to constrain the simulated profile. The homogeneous experiment tests whether a
+simpler shared parameter set can reproduce the observed dynamics.
+
+The approaches should be compared using the same validation variables and
+period. A change in calibration objective does not change the role of OpenET:
+it remains an independent ET validation product in every case.
+
+## Data Availability and Provenance
+
+The station files distributed with the package are prepared derivatives of
+publicly available data. Meteorological and soil-moisture observations originate
+from the U.S. Climate Reference Network. Surface albedo is based on CLARA-A3,
+soil texture on SoilGrids, and climate classification on the global aridity
+index. MIRA ET is the calibration product, whereas the OpenET ensemble is used
+only for independent validation.
+
+The preparation workflow harmonized dates and units, screened observations,
+constructed thickness-weighted profile soil moisture, aligned the daily forcing
+variables, and joined OpenET by station and date. These preprocessing details
+are documented so the analysis-ready files remain transparent without forcing
+ordinary package users to repeat the full geospatial workflow.
+
+The prepared derivatives are distributed with author permission. That
+permission does not replace or override the licenses, citation requirements, or
+terms of the original data providers. Users should cite the primary datasets
+when using the packaged data in research.
+
+## Reproducibility
+
+```{r}
+#| label: session-information
+
+sessionInfo()
+```
+
+This guide uses the station-specific forcing and verified parameter sets distributed with `climbR`. Calibration examples use a fixed random seed and preserve sequential PSO behavior within each station.
