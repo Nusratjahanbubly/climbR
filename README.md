@@ -4,7 +4,7 @@
 Moisture Balance (CLIMB)** model. CLIMB is a vertically discretized,
 mass-conservative soil-water balance model designed for field-scale simulation
 of soil moisture, evapotranspiration (ET), runoff, drainage, and changing
-land--atmosphere coupling.
+land-atmosphere coupling.
 
 The package is designed to make CLIMB approachable without hiding its physical
 structure. It provides prepared public data for 90 U.S. Climate Reference
