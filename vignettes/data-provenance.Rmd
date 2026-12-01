@@ -60,6 +60,7 @@ plot(result)
 ```
 
 Advanced users may calibrate the differentiated surface--subsurface model with
-surface-flux or profile constraints, or select the homogeneous shared-parameter
-form. The homogeneous form retains its original bounds; the arid-region
+surface-flux or profile constraints, or select the single-domain, vertically
+homogeneous form with shared `SMTD`, `SMWT`, `mr`, `SMcap`, `b`, `kD`, `q`, and
+`dstorm` parameters. The single-domain form retains its original bounds; the arid-region
 subsurface adjustment applies only to the differentiated parameterization.

@@ -376,13 +376,25 @@ profile_result$metrics
 plot_climb(profile_result, output_dir = NULL)
 ```
 
-### Approach 4: Homogeneous-Parameter Exploration
+### Approach 4: Single-Domain Parameterization
 
-The homogeneous formulation asks whether the surface and subsurface domains can
-be represented by one shared set of hydraulic parameters. It estimates eight
-parameters: `wp`, `cp`, `mr`, `por`, `b`, `Ks`, `q`, and `dstorm`.
+The single-domain formulation asks whether the distinct surface and subsurface
+hydrologic domains can be represented by one vertically homogeneous parameter
+set. It estimates eight shared parameters using the manuscript terminology:
+`SMTD`, `SMWT`, `mr`, `SMcap`, `b`, `kD`, `q`, and `dstorm`.
 
-The supplied homogeneous bounds are preserved. Climate-dependent `dstorm`
+The three shared effective moisture thresholds are $SM_{TD}$, the effective dry
+threshold and dry limit of landscape heat conductance and ET extraction;
+$SM_{WT}$, the effective critical point marking the boundary between moisture-
+and energy-limited regimes and the onset of gravity drainage; and $SM_{cap}$,
+the effective wet-storage limit and upper effective moisture limit of the
+storage domain. Volumetric soil moisture is reported in mm$^3$ mm$^{-3}$.
+
+For backward compatibility, the package continues to accept the legacy names
+`wp`, `cp`, `por`, and `Ks`, but calibration results use `SMTD`, `SMWT`,
+`SMcap`, and `kD`.
+
+The supplied single-domain bounds are preserved. Climate-dependent `dstorm`
 remains active, but the differentiated model's arid subsurface rule is not
 imposed on the shared parameters. Homogeneous arid-station behavior should be
 evaluated before designing any specialized homogeneous bounds.
@@ -415,7 +427,7 @@ homogeneous_result$metrics
 
 ```{r}
 #| label: fig-homogeneous
-#| fig-cap: "CLIMB simulation using the homogeneous parameter structure."
+#| fig-cap: "CLIMB simulation using the single-domain parameter structure."
 #| fig-width: 12
 #| fig-height: 14
 
@@ -428,7 +440,7 @@ The ready-to-run approach is designed for immediate use and reproducibility.
 Surface-flux calibration re-estimates the standard model using surface moisture
 and MIRA ET. Profile-informed calibration adds deeper soil-moisture information
 to constrain the simulated profile. The homogeneous experiment tests whether a
-simpler shared parameter set can reproduce the observed dynamics.
+simpler, vertically homogeneous parameter set can reproduce the observed dynamics.
 
 The approaches should be compared using the same validation variables and
 period. A change in calibration objective does not change the role of OpenET:

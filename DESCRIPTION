@@ -3,6 +3,8 @@ Type: Package
 Title: Run the CLIMB Process-Based Soil Water Model
 Version: 0.6.0
 Authors@R: person("Nusrat", "Jahan", email = "njahan5@lsu.edu", role = c("aut", "cre"))
+Author: Nusrat Jahan [aut, cre]
+Maintainer: Nusrat Jahan <njahan5@lsu.edu>
 Description: Runs and calibrates the CLIMB process-based soil water model.
     Provides station data, parameter calibration, model execution, validation
     statistics, and standard diagnostic plots.

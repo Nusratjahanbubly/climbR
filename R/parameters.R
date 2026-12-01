@@ -1,18 +1,25 @@
 .climb_parameter_names <- c("SMTD_ss", "SMWT_ss", "mr", "SMcap_s", "SMcap_ss", "b_s", "b_ss", "kD_s", "kD_ss", "SMWT_s", "SMTD_s", "q", "dstorm")
-.climb_homogeneous_parameter_names <- c("wp", "cp", "mr", "por", "b", "Ks", "q", "dstorm")
+.climb_homogeneous_parameter_names <- c("SMTD", "SMWT", "mr", "SMcap", "b", "kD", "q", "dstorm")
+.climb_homogeneous_legacy_names <- c("wp", "cp", "mr", "por", "b", "Ks", "q", "dstorm")
 
 .expand_homogeneous_parameters <- function(values) {
+  supplied_names <- names(values)
+  if (!is.null(supplied_names) && all(.climb_homogeneous_parameter_names %in% supplied_names)) {
+    values <- values[.climb_homogeneous_parameter_names]
+  } else if (!is.null(supplied_names) && all(.climb_homogeneous_legacy_names %in% supplied_names)) {
+    values <- values[.climb_homogeneous_legacy_names]
+  }
   values <- as.numeric(values)
   if (length(values) != 8L || any(!is.finite(values))) {
-    stop("Homogeneous parameters must contain eight finite values.", call. = FALSE)
+    stop("Single-domain parameters must contain eight finite values.", call. = FALSE)
   }
   names(values) <- .climb_homogeneous_parameter_names
   expanded <- c(
-    SMTD_ss = values["wp"], SMWT_ss = values["cp"], mr = values["mr"],
-    SMcap_s = values["por"], SMcap_ss = values["por"],
+    SMTD_ss = values["SMTD"], SMWT_ss = values["SMWT"], mr = values["mr"],
+    SMcap_s = values["SMcap"], SMcap_ss = values["SMcap"],
     b_s = values["b"], b_ss = values["b"],
-    kD_s = values["Ks"], kD_ss = values["Ks"],
-    SMWT_s = values["cp"], SMTD_s = values["wp"],
+    kD_s = values["kD"], kD_ss = values["kD"],
+    SMWT_s = values["SMWT"], SMTD_s = values["SMTD"],
     q = values["q"], dstorm = values["dstorm"]
   )
   unname(expanded)
@@ -43,10 +50,12 @@ print.climb_parameters <- function(x, ...) {
 
 .as_climb_parameter_vector <- function(parameters) {
   if (!is.data.frame(parameters) || nrow(parameters) != 1L) stop("'parameters' must be one row returned by get_climb_parameters().", call. = FALSE)
-  if (all(.climb_homogeneous_parameter_names %in% names(parameters)) &&
+  has_single_domain <- all(.climb_homogeneous_parameter_names %in% names(parameters)) ||
+    all(.climb_homogeneous_legacy_names %in% names(parameters))
+  if (has_single_domain &&
       (!all(.climb_parameter_names %in% names(parameters)) ||
        identical(as.character(parameters$parameterization[1]), "homogeneous"))) {
-    return(.expand_homogeneous_parameters(parameters[1, .climb_homogeneous_parameter_names]))
+    return(.expand_homogeneous_parameters(parameters[1, , drop = FALSE]))
   }
   missing <- setdiff(.climb_parameter_names, names(parameters))
   if (length(missing)) stop("Missing model parameters: ", paste(missing, collapse = ", "), call. = FALSE)

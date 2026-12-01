@@ -226,15 +226,15 @@
   q03 <- qsm(0.03); q18 <- qsm(0.18); q20 <- qsm(0.20)
   q75 <- qsm(0.75); q80 <- qsm(0.80)
   max_sms <- max(forcing$SMs_obs, na.rm = TRUE)
-  wp_lower <- max(0.005, min(q03, q18 - 0.03))
-  wp_upper <- min(q18, q20 - 0.03)
-  cp_lower <- max(q20, wp_lower + 0.03)
-  cp_upper <- max(cp_lower + 0.01, if (isTRUE(texture_group_prof == "Fine")) q80 else q75)
-  por_lower <- max(max_sms, cp_lower + 0.03)
-  por_upper <- max(por_lower + 0.03, max_sms + if (isTRUE(texture_group_prof == "Fine")) 0.10 else 0.06)
-  if (wp_upper <= wp_lower) wp_upper <- wp_lower + 0.01
-  if (cp_upper <= cp_lower) cp_upper <- cp_lower + 0.01
-  if (por_upper <= por_lower) por_upper <- por_lower + 0.03
+  smtd_lower <- max(0.005, min(q03, q18 - 0.03))
+  smtd_upper <- min(q18, q20 - 0.03)
+  smwt_lower <- max(q20, smtd_lower + 0.03)
+  smwt_upper <- max(smwt_lower + 0.01, if (isTRUE(texture_group_prof == "Fine")) q80 else q75)
+  smcap_lower <- max(max_sms, smwt_lower + 0.03)
+  smcap_upper <- max(smcap_lower + 0.03, max_sms + if (isTRUE(texture_group_prof == "Fine")) 0.10 else 0.06)
+  if (smtd_upper <= smtd_lower) smtd_upper <- smtd_lower + 0.01
+  if (smwt_upper <= smwt_lower) smwt_upper <- smwt_lower + 0.01
+  if (smcap_upper <= smcap_lower) smcap_upper <- smcap_lower + 0.03
   ks_s <- .climb_kd_bounds(texture_group_surf)
   ks_ss <- .climb_kd_bounds(texture_group_prof)
   if (isTRUE(texture_group_prof == "Fine")) ks_ss[2] <- min(ks_ss[2], 30)
@@ -242,10 +242,10 @@
   if (!is.finite(ks_lower) || !is.finite(ks_upper) || ks_upper <= ks_lower) {
     ks_lower <- 0.1; ks_upper <- 120
   }
-  lower <- c(wp_lower, cp_lower, 1.5, por_lower, 1.5, ks_lower, 0.5, climate$lower)
-  upper <- c(wp_upper, cp_upper, 10, por_upper, 6, ks_upper, 7, climate$upper)
-  start <- c(mean(c(wp_lower, wp_upper)), mean(c(cp_lower, cp_upper)), 4,
-             min(max(max_sms + 0.01, por_lower), por_upper), 3,
+  lower <- c(smtd_lower, smwt_lower, 1.5, smcap_lower, 1.5, ks_lower, 0.5, climate$lower)
+  upper <- c(smtd_upper, smwt_upper, 10, smcap_upper, 6, ks_upper, 7, climate$upper)
+  start <- c(mean(c(smtd_lower, smtd_upper)), mean(c(smwt_lower, smwt_upper)), 4,
+             min(max(max_sms + 0.01, smcap_lower), smcap_upper), 3,
              mean(c(ks_lower, ks_upper)), 2.5,
              min(max(climate$start, climate$lower), climate$upper))
   data.frame(param = .climb_homogeneous_parameter_names, lower = lower,
@@ -535,7 +535,7 @@
   kd_s <- parameter_table[parameter_table$param == "kD_s", ]
   kd_ss <- parameter_table[parameter_table$param == "kD_ss", ]
   if (parameterization == "homogeneous") {
-    ks <- parameter_table[parameter_table$param == "Ks", ]
+    ks <- parameter_table[parameter_table$param == "kD", ]
     kd_s <- kd_ss <- data.frame(lower = ks$lower, upper = ks$upper)
   }
   dstorm <- parameter_table[parameter_table$param == "dstorm", ]
@@ -598,7 +598,8 @@
 #' @param calibration Calibration constraint: `"surface_flux"` uses surface
 #'   soil moisture and MIRA ET; `"profile"` uses surface and profile moisture.
 #' @param parameterization `"surface_subsurface"` for 13 parameters or
-#'   `"homogeneous"` for the eight shared parameters.
+#'   `"homogeneous"` for the eight shared, vertically homogeneous parameters:
+#'   `SMTD`, `SMWT`, `mr`, `SMcap`, `b`, `kD`, `q`, and `dstorm`.
 #' @return A `climb_calibration` data frame with one row per requested station.
 #' @export
 calibrate_climb <- function(station_id = NULL, cores = 1L, control = list(),

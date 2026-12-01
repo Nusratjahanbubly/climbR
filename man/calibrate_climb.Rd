@@ -25,14 +25,17 @@ stations, workers are assigned across stations.}
 soil moisture and MIRA ET; \code{"profile"} uses surface and prepared
 0--100 cm profile soil moisture.}
 \item{parameterization}{\code{"surface_subsurface"} estimates the differentiated
-13-parameter structure. \code{"homogeneous"} estimates eight shared parameters.}
+13-parameter structure. \code{"homogeneous"} estimates the eight shared,
+vertically homogeneous parameters \code{SMTD}, \code{SMWT}, \code{mr},
+\code{SMcap}, \code{b}, \code{kD}, \code{q}, and \code{dstorm}.}
 }
 \value{
 A \code{climb_calibration} data frame with one row per requested station.
 }
 \description{
 Calibrates CLIMB using either surface-flux or profile observational constraints
-and either differentiated surface--subsurface or homogeneous parameterization.
+and either differentiated surface--subsurface or single-domain, vertically
+homogeneous parameterization.
 OpenET is not used during calibration.
 }
 \examples{

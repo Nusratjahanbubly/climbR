@@ -33,8 +33,8 @@ change in storage = precipitation - runoff - evapotranspiration - leakage
 ```
 
 The standard formulation uses differentiated surface and subsurface hydraulic
-parameters. A homogeneous formulation is also available to test whether one
-shared parameter set is sufficient.
+parameters. A single-domain, vertically homogeneous formulation is also
+available to test whether one shared parameter set is sufficient.
 
 ## Installation
 
@@ -132,11 +132,23 @@ result_profile <- run_climb(
 plot_climb(result_profile)
 ```
 
-### 4. Homogeneous-parameter exploration
+### 4. Single-domain parameterization
 
 This approach asks whether the surface and subsurface domains can be represented
-by eight shared parameters: `wp`, `cp`, `mr`, `por`, `b`, `Ks`, `q`, and
+by one vertically homogeneous parameter set. Its eight shared parameters use
+the manuscript terminology: `SMTD`, `SMWT`, `mr`, `SMcap`, `b`, `kD`, `q`, and
 `dstorm`.
+
+- `SMTD`: effective dry threshold--the boundary between dry and transitional
+  regimes and the dry limit of landscape heat conductance and ET extraction;
+- `SMWT`: effective critical point--the boundary between moisture- and
+  energy-limited regimes and the onset of gravity drainage; and
+- `SMcap`: effective wet-storage limit--the upper effective moisture limit of
+  the storage domain.
+
+Volumetric soil moisture is reported in mm³ mm⁻³. The package accepts the
+legacy names `wp`, `cp`, `por`, and `Ks` for backward compatibility, but all new
+calibration results and documentation use `SMTD`, `SMWT`, `SMcap`, and `kD`.
 
 ```r
 fit_homogeneous <- calibrate_climb(
@@ -155,7 +167,7 @@ result_homogeneous <- run_climb(
 plot_climb(result_homogeneous)
 ```
 
-The supplied homogeneous bounds and climate-dependent `dstorm` treatment are
+The supplied single-domain bounds and climate-dependent `dstorm` treatment are
 preserved. The differentiated model's arid subsurface rule is not imposed on
 the shared parameters.
 
