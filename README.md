@@ -16,13 +16,13 @@ independent validation, and standardized figures.
 
 ## Model concept
 
-CLIMB represents the 0--1,000 mm soil profile using five layers:
+CLIMB represents the 0-1,000 mm soil profile using five layers:
 
-- 0--50 mm surface layer;
-- 50--100 mm;
-- 100--200 mm;
-- 200--500 mm; and
-- 500--1,000 mm.
+- 0-50 mm surface layer;
+- 50-100 mm;
+- 100-200 mm;
+- 200-500 mm; and
+- 500-1,000 mm.
 
 The model distinguishes bulk profile water storage from the portion of the
 profile that is effectively coupled to contemporary atmospheric demand. At each
