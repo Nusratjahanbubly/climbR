@@ -20,11 +20,7 @@ run_climb <- function(forcing, parameters) {
   if (length(missing)) stop("Missing required forcing columns: ", paste(missing, collapse = ", "), call. = FALSE)
   if (nrow(forcing) < 2L) stop("`forcing` must contain at least two rows.", call. = FALSE)
 
-  date_text <- as.character(forcing$date)
-  dates <- suppressWarnings(as.Date(date_text))
-  bad_dates <- is.na(dates)
-  dates[bad_dates] <- suppressWarnings(as.Date(date_text[bad_dates], format = "%Y%m%d"))
-  if (anyNA(dates)) stop("`date` contains invalid values.", call. = FALSE)
+  dates <- .as_climb_date(forcing$date, "`forcing$date`")
   if (is.unsorted(dates, strictly = TRUE)) stop("`date` must be strictly increasing with no duplicates.", call. = FALSE)
   optional <- intersect(c("SMp_obs", "ET_obs", "OpenET_obs"), names(forcing))
   for (column in c(required[-1], optional)) if (!is.numeric(forcing[[column]])) stop(sprintf("`%s` must be numeric.", column), call. = FALSE)

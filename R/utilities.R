@@ -1,3 +1,45 @@
+.as_climb_date <- function(x, argument = "`date`") {
+  if (inherits(x, "Date")) {
+    dates <- as.Date(x)
+  } else if (inherits(x, "POSIXt")) {
+    dates <- as.Date(x)
+  } else if (is.numeric(x)) {
+    dates <- rep(as.Date(NA), length(x))
+    yyyymmdd <- is.finite(x) & x == floor(x) & x >= 10000101 & x <= 99991231
+    if (any(yyyymmdd)) {
+      dates[yyyymmdd] <- suppressWarnings(as.Date(
+        format(x[yyyymmdd], scientific = FALSE, trim = TRUE),
+        format = "%Y%m%d"
+      ))
+    }
+    if (any(!yyyymmdd)) {
+      dates[!yyyymmdd] <- suppressWarnings(as.Date(x[!yyyymmdd], origin = "1970-01-01"))
+    }
+  } else {
+    text <- trimws(as.character(x))
+    dates <- rep(as.Date(NA), length(text))
+    iso <- !is.na(text) & grepl("^[0-9]{4}-[0-9]{2}-[0-9]{2}", text)
+    if (any(iso)) {
+      dates[iso] <- suppressWarnings(as.Date(substr(text[iso], 1L, 10L), format = "%Y-%m-%d"))
+    }
+    compact <- !is.na(text) & grepl("^[0-9]{8}$", text)
+    if (any(compact)) {
+      dates[compact] <- suppressWarnings(as.Date(text[compact], format = "%Y%m%d"))
+    }
+  }
+
+  if (anyNA(dates)) {
+    stop(
+      sprintf(
+        "%s must contain valid dates (Date, POSIXt, ISO text, YYYYMMDD, or days since 1970-01-01).",
+        argument
+      ),
+      call. = FALSE
+    )
+  }
+  dates
+}
+
 priestley_taylor <- function(net_radiation, air_temp, alpha) {
   lambda <- 2.45
   gamma <- 0.066

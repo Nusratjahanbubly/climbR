@@ -24,6 +24,11 @@ plot_climb <- function(
     stop("`result` must be returned by `run_climb()`.", call. = FALSE)
   }
   d <- result$data
+  if (!is.data.frame(d) || !"date" %in% names(d)) {
+    stop("`result$data` must contain a `date` column.", call. = FALSE)
+  }
+  d$date <- .as_climb_date(d$date, "`result$data$date`")
+  annotation_date <- max(d$date)
   metric_label <- function(variable) {
     row <- result$metrics[result$metrics$variable == variable, , drop = FALSE]
     if (!nrow(row) || !is.finite(row$R[1]) || !is.finite(row$MAE[1])) return(NULL)
@@ -32,7 +37,7 @@ plot_climb <- function(
   add_metric <- function(plot, variable) {
     label <- metric_label(variable)
     if (is.null(label)) return(plot)
-    plot + ggplot2::annotate("text", x = Inf, y = Inf, label = label,
+    plot + ggplot2::annotate("text", x = annotation_date, y = Inf, label = label,
       hjust = 1.1, vjust = 1.4, size = 3.3)
   }
   theme <- ggplot2::theme_bw(base_size = base_size) +

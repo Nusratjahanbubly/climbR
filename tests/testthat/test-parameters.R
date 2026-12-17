@@ -32,7 +32,48 @@ test_that("model results have unique columns and the plot can be built", {
   result <- run_climb(forcing[seq_len(365), ], parameters)
   expect_false(anyDuplicated(names(result$data)) > 0L)
   plot <- plot_climb(result)
-  expect_no_error(suppressWarnings(ggplot2::ggplot_build(plot)))
+  expect_no_error(suppressWarnings(ggplot2::ggplotGrob(plot)))
+})
+
+test_that("plotting normalizes supported result date representations", {
+  parameters <- get_climb_parameters(23)
+  forcing <- get_climb_forcing(23)[seq_len(365), ]
+  result <- run_climb(forcing, parameters)
+
+  character_result <- result
+  character_result$data$date <- format(character_result$data$date, "%Y-%m-%d")
+  expect_no_error(suppressWarnings(
+    ggplot2::ggplotGrob(plot_climb(character_result))
+  ))
+
+  numeric_result <- result
+  numeric_result$data$date <- unclass(numeric_result$data$date)
+  expect_no_error(suppressWarnings(
+    ggplot2::ggplotGrob(plot_climb(numeric_result))
+  ))
+
+  invalid_result <- result
+  invalid_result$data$date <- as.character(invalid_result$data$date)
+  invalid_result$data$date[1] <- "not-a-date"
+  expect_error(plot_climb(invalid_result), "must contain valid dates")
+})
+
+test_that("single-domain results retain Date and render fully", {
+  forcing <- get_climb_forcing(23)[seq_len(365), ]
+  station <- get_climb_parameters(23)
+  parameters <- data.frame(
+    SMTD = 0.10, SMWT = 0.20, mr = 4, SMcap = 0.45,
+    b = 3, kD = 10, q = 2.5, dstorm = 4,
+    lon = station$lon, lat = station$lat,
+    station_id = station$station_id, station_name = station$station_name,
+    parameterization = "homogeneous"
+  )
+  result <- run_climb(forcing, parameters)
+
+  expect_s3_class(result$data$date, "Date")
+  expect_no_error(suppressWarnings(
+    ggplot2::ggplotGrob(plot_climb(result))
+  ))
 })
 
 test_that("unknown and ambiguous selectors fail clearly", {
