@@ -161,4 +161,44 @@ test_that("general calibration arguments fail safely", {
     calibrate_climb(data = prepared, pso_control = list(s = 0)),
     "positive integers"
   )
+  expect_error(
+    calibrate_climb(
+      data = prepared, ndomain = 2,
+      parameterization = "surface_subsurface"
+    ),
+    "either `ndomain` or the legacy `parameterization`"
+  )
+  expect_error(
+    calibrate_climb(
+      data = prepared, calibration_targets = 2,
+      calibration = "surface_flux"
+    ),
+    "either `calibration_targets` or the legacy `calibration`"
+  )
+})
+
+test_that("legacy arguments remain mapped with guidance", {
+  prepared <- make_user_climb_input()
+  messages <- character()
+
+  fit <- withCallingHandlers(
+    calibrate_climb(
+      data = prepared,
+      calibration = "surface_flux",
+      parameterization = "homogeneous",
+      control = list(s = 2, maxit = 1, trace = 0, REPORT = 1),
+      cores = 1,
+      seed = 100
+    ),
+    warning = function(warning) {
+      messages <<- c(messages, conditionMessage(warning))
+      invokeRestart("muffleWarning")
+    }
+  )
+
+  expect_identical(fit$ndomain, 1L)
+  expect_identical(fit$calibration_targets, "SSM+ET")
+  expect_true(any(grepl("calibration_targets", messages, fixed = TRUE)))
+  expect_true(any(grepl("ndomain", messages, fixed = TRUE)))
+  expect_true(any(grepl("pso_control", messages, fixed = TRUE)))
 })

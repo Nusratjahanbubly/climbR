@@ -23,16 +23,19 @@ If \code{NULL}, every packaged station is calibrated.}
 \item{cores}{Number of parallel PSOCK worker processes. For one station,
 workers evaluate independent PSO particles concurrently. For multiple
 stations, workers are assigned across stations.}
-\item{control}{Optional named list overriding the original PSO controls.}
+\item{control}{Legacy named list overriding the original PSO controls.
+New code should use \code{pso_control}.}
 \item{seed}{Integer random seed applied independently to each station.}
 \item{output_file}{Optional CSV filename for the calibrated parameters.}
 \item{calibration}{Calibration constraint. \code{"surface_flux"} uses surface
 soil moisture and MIRA ET; \code{"profile"} uses surface and prepared
-0--100 cm profile soil moisture.}
+0--100 cm profile soil moisture. Retained for backward compatibility; new code
+should use \code{calibration_targets}.}
 \item{parameterization}{\code{"surface_subsurface"} estimates the differentiated
 13-parameter structure. \code{"homogeneous"} estimates the eight shared,
 vertically homogeneous parameters \code{SMTD}, \code{SMWT}, \code{mr},
-\code{SMcap}, \code{b}, \code{kD}, \code{q}, and \code{dstorm}.}
+\code{SMcap}, \code{b}, \code{kD}, \code{q}, and \code{dstorm}. Retained for
+backward compatibility; new code should use \code{ndomain}.}
 \item{data}{Optional user dataset returned by \code{prepare_climb_input()}.
 When supplied, \code{station_id} must be \code{NULL}.}
 \item{ndomain}{Number of parameter domains. \code{1} uses one shared,

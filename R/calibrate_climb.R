@@ -632,15 +632,16 @@
 #'   multiple stations, workers are assigned across stations. The default is
 #'   one for predictable resource use. Parallel execution uses a
 #'   Windows-compatible PSOCK cluster.
-#' @param control Optional named list overriding entries in the original PSO
+#' @param control Legacy named list overriding entries in the original PSO
 #'   control: `s = 50`, `maxit = 150`, `abstol = 1e-5`, `reltol = 1e-7`,
 #'   `trace = 10`, `REPORT = 10`, and `vectorize = FALSE`.
 #' @param seed Integer random seed. Each station uses this seed, matching the
 #'   original calibration's reproducible station-level initialization.
 #' @param output_file Optional CSV filename for the calibrated parameter table.
-#' @param calibration Calibration constraint: `"surface_flux"` uses surface
-#'   soil moisture and MIRA ET; `"profile"` uses surface and profile moisture.
-#' @param parameterization `"surface_subsurface"` for 13 parameters or
+#' @param calibration Legacy calibration constraint retained for reproducible
+#'   scripts. New code should use `calibration_targets`.
+#' @param parameterization Legacy structure argument retained for reproducible
+#'   scripts. `"surface_subsurface"` uses 13 parameters and
 #'   `"homogeneous"` for the eight shared, vertically homogeneous parameters:
 #'   `SMTD`, `SMWT`, `mr`, `SMcap`, `b`, `kD`, `q`, and `dstorm`.
 #' @param data Optional user dataset returned by [prepare_climb_input()]. When
@@ -667,8 +668,31 @@ calibrate_climb <- function(station_id = NULL, cores = 1L, control = list(),
                             calibration_targets = NULL,
                             parameter_bounds = NULL,
                             pso_control = list()) {
+  legacy_calibration_used <- !missing(calibration)
+  legacy_parameterization_used <- !missing(parameterization)
   calibration <- match.arg(calibration)
   parameterization <- match.arg(parameterization)
+
+  if (legacy_calibration_used && !is.null(calibration_targets)) {
+    stop("Supply either `calibration_targets` or the legacy `calibration` argument, not both.",
+      call. = FALSE)
+  }
+  if (legacy_parameterization_used && !is.null(ndomain)) {
+    stop("Supply either `ndomain` or the legacy `parameterization` argument, not both.",
+      call. = FALSE)
+  }
+  if (legacy_calibration_used) {
+    warning(
+      "`calibration` is retained for compatibility; prefer `calibration_targets`. Note that target configuration 3 includes SSM, ET, and RZSM.",
+      call. = FALSE
+    )
+  }
+  if (legacy_parameterization_used) {
+    warning(
+      "`parameterization` is retained for compatibility; prefer `ndomain = 1` or `ndomain = 2`.",
+      call. = FALSE
+    )
+  }
 
   if (!is.null(ndomain)) {
     ndomain <- .climb_validate_ndomain(ndomain)
@@ -754,6 +778,10 @@ calibrate_climb <- function(station_id = NULL, cores = 1L, control = list(),
   }
   if (length(control) && length(pso_control)) {
     stop("Supply PSO overrides through either `pso_control` or `control`, not both.",
+      call. = FALSE)
+  }
+  if (length(control)) {
+    warning("`control` is retained for compatibility; prefer `pso_control`.",
       call. = FALSE)
   }
   overrides <- if (length(pso_control)) pso_control else control

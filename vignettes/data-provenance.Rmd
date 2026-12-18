@@ -53,6 +53,46 @@ prepared data.
 
 ## Normal use
 
+General users do not need a USCRN station number. Download the
+[CLIMB input template](https://raw.githubusercontent.com/Nusratjahanbubly/climbR/main/inst/extdata/climb_input_template.csv),
+replace its example rows with a continuous daily site record, and validate the
+column mapping independently of calibration:
+
+```{r, eval=FALSE}
+climb_data <- prepare_climb_input(
+  my_data,
+  date = "Date", precipitation = "P", net_radiation = "Rn",
+  air_temperature = "Ta", relative_humidity = "RH",
+  SSM = "surface_soil_moisture", ET = "ET",
+  RZSM = "rootzone_soil_moisture",
+  longitude = -91.1, latitude = 30.2, aridity_index = 0.80,
+  surface_texture = "Fine", subsurface_texture = "Fine",
+  site_id = "field_1"
+)
+```
+
+`ndomain = 1` means one vertically homogeneous parameter domain shared by the
+surface and subsurface. `ndomain = 2` means separate surface and subsurface
+parameter domains. Both retain the five computational layers used for water
+routing. Calibration targets are `1` (SSM), `2` (SSM + ET), or `3` (SSM + ET
++ RZSM):
+
+```{r, eval=FALSE}
+fit <- calibrate_climb(
+  data = climb_data,
+  ndomain = 2,
+  calibration_targets = 2,
+  parameter_bounds = climb_parameter_bounds(climb_data, ndomain = 2),
+  pso_control = list(s = 50, maxit = 150),
+  cores = 1,
+  seed = 100
+)
+result <- run_climb(climb_data, fit[1, ])
+plot_climb(result)
+```
+
+The packaged USCRN workflow remains an optional reproducible example:
+
 ```{r, eval=FALSE}
 library(climbR)
 result <- run_climb_station(75)
@@ -64,3 +104,7 @@ surface-flux or profile constraints, or select the single-domain, vertically
 homogeneous form with shared `SMTD`, `SMWT`, `mr`, `SMcap`, `b`, `kD`, `q`, and
 `dstorm` parameters. The single-domain form retains its original bounds; the arid-region
 subsurface adjustment applies only to the differentiated parameterization.
+
+Earlier `calibration`, `parameterization`, and `control` arguments remain
+mapped for reproducibility and issue guidance toward `calibration_targets`,
+`ndomain`, and `pso_control`, respectively.

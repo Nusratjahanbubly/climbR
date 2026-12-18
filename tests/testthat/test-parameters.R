@@ -125,5 +125,8 @@ test_that("arid climates use targeted subsurface moisture bounds", {
 
 test_that("calibration validates station IDs and PSO controls", {
   expect_error(calibrate_climb(-999), "Unknown station")
-  expect_error(calibrate_climb(75, control = list(not_a_control = 1)), "Unknown PSO")
+  expect_error(
+    suppressWarnings(calibrate_climb(75, control = list(not_a_control = 1))),
+    "Unknown PSO"
+  )
 })

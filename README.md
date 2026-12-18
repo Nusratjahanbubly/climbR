@@ -53,6 +53,10 @@ Calibration is not limited to USCRN stations. Prepare and validate an ordinary
 daily data frame first, then pass the resulting `climb_input` directly to
 `calibrate_climb()`:
 
+Download the [CLIMB input template](https://raw.githubusercontent.com/Nusratjahanbubly/climbR/main/inst/extdata/climb_input_template.csv).
+The example rows illustrate the required units and layout; replace them with a
+continuous daily record for the field site.
+
 ```r
 climb_data <- prepare_climb_input(
   data = my_data,
@@ -115,6 +119,22 @@ plot_climb(result)
 Leaving `parameter_bounds = NULL` or `pso_control = list()` uses the
 manuscript-based parameter ranges and PSO settings.
 
+### Backward compatibility
+
+Existing station-based scripts continue to run. The older argument names are
+mapped internally to the new interface and issue guidance messages:
+
+| Earlier argument | Preferred argument |
+|---|---|
+| `parameterization = "homogeneous"` | `ndomain = 1` |
+| `parameterization = "surface_subsurface"` | `ndomain = 2` |
+| `calibration = "surface_flux"` | `calibration_targets = 2` |
+| `control = list(...)` | `pso_control = list(...)` |
+
+The legacy `calibration = "profile"` workflow is retained for exact
+reproducibility of SSM + RZSM calibration. The new target configuration
+`calibration_targets = 3` uses SSM + ET + RZSM, as indicated by its name.
+
 ## Prepared station data
 
 ```r
@@ -158,8 +178,8 @@ soil moisture, MIRA ET, and water balance.
 ```r
 fit_surface <- calibrate_climb(
   station_id = 75,
-  calibration = "surface_flux",
-  parameterization = "surface_subsurface",
+  ndomain = 2,
+  calibration_targets = 2,
   cores = 1,
   seed = 100
 )
@@ -179,15 +199,15 @@ multiple station IDs.
 ### 3. Profile-informed calibration
 
 When deeper observations are available, this approach combines surface soil
-moisture, thickness-weighted 0--1,000 mm profile soil moisture, and water
+moisture, ET, thickness-weighted 0--1,000 mm profile soil moisture, and water
 balance. It supports evaluation of whether deeper information improves profile
 simulation and helps constrain equifinality.
 
 ```r
 fit_profile <- calibrate_climb(
   station_id = 75,
-  calibration = "profile",
-  parameterization = "surface_subsurface",
+  ndomain = 2,
+  calibration_targets = 3,
   cores = 1,
   seed = 100
 )
@@ -221,8 +241,8 @@ calibration results and documentation use `SMTD`, `SMWT`, `SMcap`, and `kD`.
 ```r
 fit_homogeneous <- calibrate_climb(
   station_id = 75,
-  calibration = "surface_flux",
-  parameterization = "homogeneous",
+  ndomain = 1,
+  calibration_targets = 2,
   cores = 1,
   seed = 100
 )

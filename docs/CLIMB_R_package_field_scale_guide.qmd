@@ -205,7 +205,177 @@ If all layers have zero availability, baseline depth-weighted accessibility is u
 
 Other outputs include layer moisture, PET, ET and layer-wise extraction, infiltration, runoff, interlayer drainage, leakage, conductance, and the corresponding dynamic weights.
 
-## Field-Scale Application
+## General User Workflow
+
+CLIMB calibration is independent of the packaged USCRN station numbers. A
+general user first prepares a continuous daily field record, then supplies the
+validated result directly to `calibrate_climb()`.
+
+```{r}
+#| label: general-package-setup
+
+library(climbR)
+```
+
+### Input Template and Required Units
+
+Download the [CLIMB input template](https://raw.githubusercontent.com/Nusratjahanbubly/climbR/main/inst/extdata/climb_input_template.csv).
+Its example rows demonstrate the layout and should be replaced with a
+continuous daily record for the user's site.
+
+| Input | Required unit | Purpose |
+|:---|:---|:---|
+| Date | Daily date | Model time index |
+| Precipitation | mm day^-1^ | Water input |
+| Net radiation | MJ m^-2^ day^-1^ | Energy forcing |
+| Air temperature | degrees C | ET forcing |
+| Relative humidity | % | ET forcing |
+| SSM | mm^3^ mm^-3^ | Required surface-moisture target and initialization |
+| ET | mm day^-1^ | Required for target configurations 2 and 3 |
+| RZSM | mm^3^ mm^-3^ | Required for target configuration 3 |
+| OpenET | mm day^-1^ | Optional independent validation only |
+
+Column names in the user's file do not have to match the package names. Map
+them explicitly during preparation:
+
+```{r}
+#| label: prepare-user-input
+#| eval: false
+
+raw_data <- read.csv("my_field_data.csv")
+
+climb_data <- prepare_climb_input(
+  data = raw_data,
+  date = "Date",
+  precipitation = "P",
+  net_radiation = "Rn",
+  air_temperature = "Ta",
+  relative_humidity = "RH",
+  SSM = "surface_soil_moisture",
+  ET = "ET",
+  RZSM = "rootzone_soil_moisture",
+  OpenET = "OpenET",
+  longitude = -91.1,
+  latitude = 30.2,
+  aridity_index = 0.80,
+  surface_texture = "Fine",
+  subsurface_texture = "Fine",
+  site_id = "field_1",
+  site_name = "Demonstration field"
+)
+```
+
+The preparation step validates dates, daily continuity, meteorological
+forcing, physical observation ranges, coordinates, and metadata before any
+optimization begins. Use `ET = NULL`, `RZSM = NULL`, or `OpenET = NULL` when an
+optional variable is unavailable and not required by the selected target set.
+
+### Choosing `ndomain`
+
+`ndomain` specifies the number of **parameter domains**. It does not change the
+five computational soil layers used for water routing.
+
+| `ndomain` | Parameter structure | Interpretation |
+|---:|:---|:---|
+| `1` | Single-domain, vertically homogeneous | The surface and subsurface share one eight-parameter set |
+| `2` | Two-domain, vertically differentiated | The surface and subsurface have separate effective threshold, drainage, and storage parameters |
+
+The primary CLIMB formulation is `ndomain = 2`. The `ndomain = 1` experiment
+tests whether a simpler shared parameterization can reproduce the observations.
+
+### Choosing Calibration Targets
+
+Three explicit configurations are supported:
+
+| Value | Targets | Required observation columns |
+|---:|:---|:---|
+| `1` | SSM | `SMs_obs` |
+| `2` | SSM + ET | `SMs_obs`, `ET_obs` |
+| `3` | SSM + ET + RZSM | `SMs_obs`, `ET_obs`, `SMp_obs` |
+
+The number or the corresponding names may be supplied. These examples all use
+the differentiated two-domain structure:
+
+```{r}
+#| label: three-target-configurations
+#| eval: false
+
+fit_ssm <- calibrate_climb(
+  data = climb_data,
+  ndomain = 2,
+  calibration_targets = 1,
+  cores = 1,
+  seed = 100
+)
+
+fit_ssm_et <- calibrate_climb(
+  data = climb_data,
+  ndomain = 2,
+  calibration_targets = 2,
+  cores = 1,
+  seed = 100
+)
+
+fit_ssm_et_rzsm <- calibrate_climb(
+  data = climb_data,
+  ndomain = 2,
+  calibration_targets = 3,
+  cores = 1,
+  seed = 100
+)
+```
+
+### Parameter Bounds and PSO Settings
+
+The manuscript bounds and PSO settings remain the defaults. Users can inspect
+and selectively modify them when applying CLIMB to a new environment:
+
+```{r}
+#| label: customize-calibration
+#| eval: false
+
+bounds <- climb_parameter_bounds(climb_data, ndomain = 2)
+bounds
+
+# Example site-specific change:
+# bounds$upper[bounds$param == "kD_s"] <- 80
+
+fit <- calibrate_climb(
+  data = climb_data,
+  ndomain = 2,
+  calibration_targets = 2,
+  parameter_bounds = bounds,
+  pso_control = list(
+    s = 50,
+    maxit = 150,
+    abstol = 1e-5,
+    reltol = 1e-7,
+    trace = 10,
+    REPORT = 10
+  ),
+  cores = 1,
+  seed = 100
+)
+
+result <- run_climb(climb_data, fit[1, ])
+plot_climb(result)
+```
+
+Custom bounds are checked for complete parameter names, finite limits, ordered
+lower and upper bounds, and valid starting values. Physical threshold ordering
+continues to be enforced by the calibration objective.
+
+### Compatibility with Earlier Scripts
+
+The packaged station workflow remains supported. Earlier argument names are
+also retained with guidance messages: `parameterization = "homogeneous"` maps
+to `ndomain = 1`, `parameterization = "surface_subsurface"` maps to
+`ndomain = 2`, `calibration = "surface_flux"` maps to target configuration 2,
+and `control` maps to `pso_control`. The legacy `calibration = "profile"`
+workflow remains available for exact SSM + RZSM reproducibility; the new target
+configuration 3 explicitly includes SSM + ET + RZSM.
+
+## Worked USCRN Field-Scale Example
 
 This guide uses U.S. Climate Reference Network station 75
 (`LA_Lafayette_13_SE`) to demonstrate four field-scale uses of the CLIMB R
@@ -297,8 +467,8 @@ part of the objective function.
 
 surface_fit <- calibrate_climb(
   station_id = station_id,
-  calibration = "surface_flux",
-  parameterization = "surface_subsurface",
+  ndomain = 2,
+  calibration_targets = 2,
   cores = 1,
   seed = 100
 )
@@ -332,14 +502,10 @@ subsurface bounds automatically. The climate-dependent effective storm duration
 
 ### Approach 3: Profile-Informed Calibration
 
-Profile-informed calibration uses both the surface observation and the
+Profile-informed calibration uses the surface observation, MIRA ET, and the
 thickness-weighted 0--1,000 mm profile observation. It is intended for sites
 where deeper measurements are available and provides a direct way to examine
 whether profile information reduces equifinality.
-
-The objective assigns weights of 0.40 to surface soil moisture, 0.40 to profile
-soil moisture, and 0.20 to water balance. Bias penalties are 0.50 for the
-surface and 0.75 for the profile.
 
 ```{r}
 #| label: profile-calibration
@@ -347,8 +513,8 @@ surface and 0.75 for the profile.
 
 profile_fit <- calibrate_climb(
   station_id = station_id,
-  calibration = "profile",
-  parameterization = "surface_subsurface",
+  ndomain = 2,
+  calibration_targets = 3,
   cores = 1,
   seed = 100
 )
@@ -405,8 +571,8 @@ evaluated before designing any specialized homogeneous bounds.
 
 homogeneous_fit <- calibrate_climb(
   station_id = station_id,
-  calibration = "surface_flux",
-  parameterization = "homogeneous",
+  ndomain = 1,
+  calibration_targets = 2,
   cores = 1,
   seed = 100
 )
@@ -439,7 +605,7 @@ plot_climb(homogeneous_result, output_dir = NULL)
 The ready-to-run approach is designed for immediate use and reproducibility.
 Surface-flux calibration re-estimates the standard model using surface moisture
 and MIRA ET. Profile-informed calibration adds deeper soil-moisture information
-to constrain the simulated profile. The homogeneous experiment tests whether a
+while retaining ET as a target. The single-domain experiment tests whether a
 simpler, vertically homogeneous parameter set can reproduce the observed dynamics.
 
 The approaches should be compared using the same validation variables and
