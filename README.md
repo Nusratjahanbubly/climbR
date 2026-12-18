@@ -47,6 +47,74 @@ remotes::install_github("Nusratjahanbubly/climbR")
 library(climbR)
 ```
 
+## Calibrating user data
+
+Calibration is not limited to USCRN stations. Prepare and validate an ordinary
+daily data frame first, then pass the resulting `climb_input` directly to
+`calibrate_climb()`:
+
+```r
+climb_data <- prepare_climb_input(
+  data = my_data,
+  date = "Date",
+  precipitation = "P",
+  net_radiation = "Rn",
+  air_temperature = "Ta",
+  relative_humidity = "RH",
+  SSM = "surface_soil_moisture",
+  ET = "ET",
+  RZSM = "rootzone_soil_moisture",
+  longitude = -91.1,
+  latitude = 30.2,
+  aridity_index = 0.80,
+  surface_texture = "Fine",
+  subsurface_texture = "Fine",
+  site_id = "field_1"
+)
+```
+
+`ndomain` specifies the number of **parameter domains**, not the number of
+computational soil layers:
+
+| `ndomain` | Parameter structure | Meaning |
+|---:|---|---|
+| `1` | Single-domain, vertically homogeneous | One shared parameter set represents both the surface and subsurface domains |
+| `2` | Two-domain, vertically differentiated | Separate parameter sets represent the surface and subsurface domains |
+
+Both configurations retain CLIMB's five computational soil layers. The default
+and primary CLIMB formulation is `ndomain = 2`.
+
+Calibration targets may be supplied by number or by name:
+
+| Value | Calibration observations |
+|---:|---|
+| `1` | SSM |
+| `2` | SSM + ET |
+| `3` | SSM + ET + RZSM |
+
+```r
+bounds <- climb_parameter_bounds(climb_data, ndomain = 2)
+
+# Optional: inspect or edit bounds before calibration.
+# bounds$lower[bounds$param == "kD_s"] <- 0.5
+
+fit <- calibrate_climb(
+  data = climb_data,
+  ndomain = 2,
+  calibration_targets = 2,
+  parameter_bounds = bounds,
+  pso_control = list(s = 50, maxit = 150),
+  cores = 1,
+  seed = 100
+)
+
+result <- run_climb(climb_data, fit[1, ])
+plot_climb(result)
+```
+
+Leaving `parameter_bounds = NULL` or `pso_control = list()` uses the
+manuscript-based parameter ranges and PSO settings.
+
 ## Prepared station data
 
 ```r

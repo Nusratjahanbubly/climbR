@@ -49,7 +49,7 @@ print.climb_parameters <- function(x, ...) {
 }
 
 .as_climb_parameter_vector <- function(parameters) {
-  if (!is.data.frame(parameters) || nrow(parameters) != 1L) stop("'parameters' must be one row returned by get_climb_parameters().", call. = FALSE)
+  if (!is.data.frame(parameters) || nrow(parameters) != 1L) stop("`parameters` must be one calibrated parameter row.", call. = FALSE)
   has_single_domain <- all(.climb_homogeneous_parameter_names %in% names(parameters)) ||
     all(.climb_homogeneous_legacy_names %in% names(parameters))
   if (has_single_domain &&

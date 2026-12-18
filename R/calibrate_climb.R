@@ -299,12 +299,23 @@
 .calibrate_one_station <- function(station_id, pso_control, seed,
                                    calibration = "surface_flux",
                                    parameterization = "surface_subsurface",
-                                   particle_cluster = NULL) {
-  record <- .climb_station_record(station_id)
+                                   particle_cluster = NULL,
+                                   forcing_all = NULL,
+                                   record = NULL,
+                                   calibration_targets = NULL,
+                                   parameter_bounds = NULL) {
+  if (is.null(record)) record <- .climb_station_record(station_id)
   station_id <- as.character(record$station_id[1])
   ai_unep <- as.numeric(record$AI_UNEP[1])
   climate <- .climb_classify_climate(ai_unep)
-  forcing_all <- get_climb_forcing(station_id)
+  if (is.null(forcing_all)) forcing_all <- get_climb_forcing(station_id)
+  if (is.null(calibration_targets)) {
+    calibration_targets <- if (calibration == "profile") {
+      c("SSM", "RZSM")
+    } else {
+      c("SSM", "ET")
+    }
+  }
   training_n <- floor(0.7 * nrow(forcing_all))
 
   if (training_n < 1L) {
@@ -326,9 +337,13 @@
   table_function <- if (parameterization == "homogeneous") {
     .climb_homogeneous_parameter_table
   } else .climb_parameter_table
-  parameter_table <- table_function(forcing,
-    as.character(record$texture_group_surf[1]),
-    as.character(record$texture_group_prof[1]), climate)
+  parameter_table <- if (is.null(parameter_bounds)) {
+    table_function(forcing,
+      as.character(record$texture_group_surf[1]),
+      as.character(record$texture_group_prof[1]), climate)
+  } else {
+    parameter_bounds
+  }
   if (any(!is.finite(unlist(parameter_table[c("lower", "upper", "start")]))) ||
       any(parameter_table$lower > parameter_table$upper)) {
     return(.climb_failed_calibration(
@@ -346,7 +361,7 @@
     RH = forcing$relative_humidity
   )
   precomputed_forcing <- .precompute_climb_forcing(model_forcing, alpha)
-  dates <- as.Date(forcing$date)
+  dates <- .as_climb_date(forcing$date, "the calibration date column")
   evaluation_index <- if (nrow(forcing) > .climb_calibration_defaults$spinup) {
     seq.int(.climb_calibration_defaults$spinup + 1L, nrow(forcing))
   } else {
@@ -392,17 +407,11 @@
       ii <- evaluation_index
 
       valid_sms <- which(is.finite(observed_sms[ii]) & is.finite(simulation$SMs[ii]))
-      observed_secondary <- if (calibration == "profile") observed_smp else observed_et
-      simulated_secondary <- if (calibration == "profile") simulation$SMp else simulation$ET
-      valid_secondary <- which(is.finite(observed_secondary[ii]) & is.finite(simulated_secondary[ii]))
-      if (length(valid_sms) < 30L || length(valid_secondary) < 30L) return(1e6)
+      if (length(valid_sms) < 30L) return(1e6)
 
       sms_obs <- observed_sms[ii][valid_sms]
       sms_sim <- simulation$SMs[ii][valid_sms]
-      secondary_obs <- observed_secondary[ii][valid_secondary]
-      secondary_sim <- simulated_secondary[ii][valid_secondary]
       dates_sms <- dates[ii][valid_sms]
-      dates_secondary <- dates[ii][valid_secondary]
 
       sms_bias <- abs(mean(sms_sim, na.rm = TRUE) - mean(sms_obs, na.rm = TRUE))
       sms_q05_bias <- abs(
@@ -416,9 +425,30 @@
       if (any(!is.finite(c(sms_bias, sms_q05_bias, sms_q95_bias)))) return(1e6)
 
       sms_distance <- .climb_seasonal_kge_rms(sms_sim, sms_obs, dates_sms, min_n = 50L)
-      secondary_distance <- .climb_seasonal_kge_rms(secondary_sim, secondary_obs, dates_secondary, min_n = 50L)
-      secondary_bias <- abs(mean(secondary_sim) - mean(secondary_obs))
-      if (!is.finite(sms_distance) || !is.finite(secondary_distance) || !is.finite(secondary_bias)) return(1e6)
+      if (!is.finite(sms_distance)) return(1e6)
+
+      target_metric <- function(observed, simulated) {
+        valid <- which(is.finite(observed[ii]) & is.finite(simulated[ii]))
+        if (length(valid) < 30L) return(NULL)
+        observed_values <- observed[ii][valid]
+        simulated_values <- simulated[ii][valid]
+        distance <- .climb_seasonal_kge_rms(
+          simulated_values, observed_values, dates[ii][valid], min_n = 50L
+        )
+        bias <- abs(mean(simulated_values) - mean(observed_values))
+        if (!is.finite(distance) || !is.finite(bias)) return(NULL)
+        list(distance = distance, bias = bias)
+      }
+      et_metric <- if ("ET" %in% calibration_targets) {
+        target_metric(observed_et, simulation$ET)
+      } else NULL
+      rzsm_metric <- if ("RZSM" %in% calibration_targets) {
+        target_metric(observed_smp, simulation$SMp)
+      } else NULL
+      if (("ET" %in% calibration_targets && is.null(et_metric)) ||
+          ("RZSM" %in% calibration_targets && is.null(rzsm_metric))) {
+        return(1e6)
+      }
 
       total_storage <- with(
         simulation,
@@ -457,15 +487,26 @@
         runoff_ratio >= 0
       if (!output_ok) return(1e6)
 
-      if (calibration == "profile") {
-        total_error <- 0.40 * sms_distance + 0.40 * secondary_distance +
-          0.20 * water_balance_error + 0.50 * sms_bias + 0.75 * secondary_bias
+      legacy_profile <- identical(calibration_targets, c("SSM", "RZSM"))
+      if (legacy_profile) {
+        total_error <- 0.40 * sms_distance + 0.40 * rzsm_metric$distance +
+          0.20 * water_balance_error + 0.50 * sms_bias + 0.75 * rzsm_metric$bias
       } else {
-        weights <- .climb_calibration_defaults$objective_weights
-        total_error <- weights["sm"] * sms_distance +
-          weights["et"] * pmin(secondary_distance, 2) +
-          weights["wb"] * water_balance_error + 1.0 * sms_bias +
+        distances <- c(SSM = sms_distance, WB = water_balance_error)
+        base_weights <- c(SSM = 0.45, ET = 0.30, RZSM = 0.30, WB = 0.25)
+        if ("ET" %in% calibration_targets) {
+          distances <- c(distances, ET = pmin(et_metric$distance, 2))
+        }
+        if ("RZSM" %in% calibration_targets) {
+          distances <- c(distances, RZSM = rzsm_metric$distance)
+        }
+        weights <- base_weights[names(distances)]
+        weights <- weights / sum(weights)
+        total_error <- sum(weights * distances) + 1.0 * sms_bias +
           0.5 * sms_q05_bias + 0.25 * sms_q95_bias
+        if ("RZSM" %in% calibration_targets) {
+          total_error <- total_error + 0.75 * rzsm_metric$bias
+        }
       }
 
       drainage_mean <- mean(simulation$L[ii], na.rm = TRUE)
@@ -570,6 +611,8 @@
     calibration_message = message_text,
     calibration = calibration,
     parameterization = parameterization,
+    ndomain = if (parameterization == "homogeneous") 1L else 2L,
+    calibration_targets = paste(calibration_targets, collapse = "+"),
     as.list(optimization$par),
     check.names = FALSE,
     stringsAsFactors = FALSE
@@ -600,30 +643,95 @@
 #' @param parameterization `"surface_subsurface"` for 13 parameters or
 #'   `"homogeneous"` for the eight shared, vertically homogeneous parameters:
 #'   `SMTD`, `SMWT`, `mr`, `SMcap`, `b`, `kD`, `q`, and `dstorm`.
+#' @param data Optional user dataset returned by [prepare_climb_input()]. When
+#'   supplied, `station_id` must be `NULL` and calibration is independent of
+#'   the packaged USCRN station catalog.
+#' @param ndomain Number of parameter domains: `1` is a single, vertically
+#'   homogeneous domain; `2` uses separate surface and subsurface parameter
+#'   sets. This does not change CLIMB's five computational soil layers.
+#' @param calibration_targets Calibration observations, supplied as `1`
+#'   (SSM), `2` (SSM + ET), `3` (SSM + ET + RZSM), or the corresponding
+#'   character vector.
+#' @param parameter_bounds Optional edited table returned by
+#'   [climb_parameter_bounds()]. `NULL` uses the manuscript-based defaults.
+#' @param pso_control Optional named list overriding the manuscript PSO
+#'   defaults. This is the general-user equivalent of the existing `control`
+#'   argument; do not supply both.
 #' @return A `climb_calibration` data frame with one row per requested station.
 #' @export
 calibrate_climb <- function(station_id = NULL, cores = 1L, control = list(),
                             seed = 100L, output_file = NULL,
                             calibration = c("surface_flux", "profile"),
-                            parameterization = c("surface_subsurface", "homogeneous")) {
+                            parameterization = c("surface_subsurface", "homogeneous"),
+                            data = NULL, ndomain = NULL,
+                            calibration_targets = NULL,
+                            parameter_bounds = NULL,
+                            pso_control = list()) {
   calibration <- match.arg(calibration)
   parameterization <- match.arg(parameterization)
-  catalog <- list_climb_stations()
-  available <- as.character(catalog$station_id)
-  requested <- if (is.null(station_id)) available else as.character(station_id)
-  if (!length(requested) || anyNA(requested) || any(!nzchar(requested))) {
-    stop("`station_id` must contain one or more non-missing station IDs.", call. = FALSE)
+
+  if (!is.null(ndomain)) {
+    ndomain <- .climb_validate_ndomain(ndomain)
+    parameterization <- if (ndomain == 1L) "homogeneous" else "surface_subsurface"
+  } else {
+    ndomain <- if (parameterization == "homogeneous") 1L else 2L
   }
-  if (anyDuplicated(requested)) {
-    stop("`station_id` cannot contain duplicates.", call. = FALSE)
+  targets <- if (is.null(calibration_targets)) {
+    if (calibration == "profile") c("SSM", "RZSM") else c("SSM", "ET")
+  } else {
+    .climb_targets(calibration_targets)
   }
-  unknown <- setdiff(requested, available)
-  if (length(unknown)) {
-    stop(
-      "Unknown station ID(s): ", paste(unknown, collapse = ", "),
-      ". Use `list_climb_stations()` to see valid IDs.",
-      call. = FALSE
+
+  using_user_data <- !is.null(data)
+  user_record <- NULL
+  if (using_user_data) {
+    if (!is.null(station_id)) {
+      stop("Supply either prepared `data` or `station_id`, not both.", call. = FALSE)
+    }
+    user_record <- .climb_input_record(data)
+    requested <- as.character(user_record$station_id[1])
+    training_n <- floor(0.70 * nrow(data))
+    first_evaluation <- .climb_calibration_defaults$spinup + 1L
+    if (training_n < first_evaluation) {
+      stop("Prepared `data` is too short for the 100-day spin-up and calibration period.",
+        call. = FALSE)
+    }
+    .climb_validate_target_data(
+      data[seq.int(first_evaluation, training_n), , drop = FALSE],
+      targets,
+      minimum = 30L
     )
+  } else {
+    catalog <- list_climb_stations()
+    available <- as.character(catalog$station_id)
+    requested <- if (is.null(station_id)) available else as.character(station_id)
+    if (!length(requested) || anyNA(requested) || any(!nzchar(requested))) {
+      stop("`station_id` must contain one or more non-missing station IDs.", call. = FALSE)
+    }
+    if (anyDuplicated(requested)) {
+      stop("`station_id` cannot contain duplicates.", call. = FALSE)
+    }
+    unknown <- setdiff(requested, available)
+    if (length(unknown)) {
+      stop(
+        "Unknown station ID(s): ", paste(unknown, collapse = ", "),
+        ". Use `list_climb_stations()` to see valid IDs.",
+        call. = FALSE
+      )
+    }
+  }
+
+  expected_parameters <- if (ndomain == 1L) {
+    .climb_homogeneous_parameter_names
+  } else {
+    .climb_parameter_names
+  }
+  if (!is.null(parameter_bounds)) {
+    if (!using_user_data && length(requested) != 1L) {
+      stop("Custom `parameter_bounds` require one prepared dataset or one station.",
+        call. = FALSE)
+    }
+    parameter_bounds <- .climb_validate_bounds(parameter_bounds, expected_parameters)
   }
 
   if (length(cores) != 1L || is.na(cores) || !is.finite(cores) || cores < 1 ||
@@ -635,23 +743,89 @@ calibrate_climb <- function(station_id = NULL, cores = 1L, control = list(),
     stop("`seed` must be one finite integer.", call. = FALSE)
   }
   seed <- as.integer(seed)
-  if (!is.list(control) || (length(control) && (is.null(names(control)) || any(!nzchar(names(control)))))) {
+  valid_named_list <- function(x) {
+    is.list(x) && (!length(x) || (!is.null(names(x)) && all(nzchar(names(x)))))
+  }
+  if (!valid_named_list(control)) {
     stop("`control` must be a named list.", call. = FALSE)
   }
+  if (!valid_named_list(pso_control)) {
+    stop("`pso_control` must be a named list.", call. = FALSE)
+  }
+  if (length(control) && length(pso_control)) {
+    stop("Supply PSO overrides through either `pso_control` or `control`, not both.",
+      call. = FALSE)
+  }
+  overrides <- if (length(pso_control)) pso_control else control
   valid_controls <- names(.climb_calibration_defaults$pso_control)
-  unknown_controls <- setdiff(names(control), valid_controls)
+  unknown_controls <- setdiff(names(overrides), valid_controls)
   if (length(unknown_controls)) {
     stop("Unknown PSO control option(s): ", paste(unknown_controls, collapse = ", "), call. = FALSE)
   }
-  pso_control <- utils::modifyList(.climb_calibration_defaults$pso_control, control)
+  pso_control <- utils::modifyList(.climb_calibration_defaults$pso_control, overrides)
+  integer_controls <- c("s", "maxit", "REPORT")
+  invalid_integer <- integer_controls[!vapply(
+    pso_control[integer_controls],
+    function(x) length(x) == 1L && is.numeric(x) && is.finite(x) && x >= 1 && x == as.integer(x),
+    logical(1)
+  )]
+  if (length(invalid_integer)) {
+    stop("These PSO controls must be positive integers: ",
+      paste(invalid_integer, collapse = ", "), ".", call. = FALSE)
+  }
+  tolerance_controls <- c("abstol", "reltol")
+  invalid_tolerance <- tolerance_controls[!vapply(
+    pso_control[tolerance_controls],
+    function(x) length(x) == 1L && is.numeric(x) && is.finite(x) && x >= 0,
+    logical(1)
+  )]
+  if (length(invalid_tolerance)) {
+    stop("These PSO controls must be non-negative finite numbers: ",
+      paste(invalid_tolerance, collapse = ", "), ".", call. = FALSE)
+  }
+  if (length(pso_control$trace) != 1L || !is.numeric(pso_control$trace) ||
+      !is.finite(pso_control$trace) || pso_control$trace < 0) {
+    stop("`pso_control$trace` must be one non-negative finite number.", call. = FALSE)
+  }
+  if (length(pso_control$vectorize) != 1L || !is.logical(pso_control$vectorize) ||
+      is.na(pso_control$vectorize)) {
+    stop("`pso_control$vectorize` must be TRUE or FALSE.", call. = FALSE)
+  }
+  if (isTRUE(pso_control$vectorize)) {
+    stop("CLIMB's calibration objective is not vectorized; use `vectorize = FALSE`.",
+      call. = FALSE)
+  }
 
   started <- Sys.time()
   parallel_mode <- "serial_asynchronous_pso"
-  if (cores == 1L) {
+  if (using_user_data && cores == 1L) {
+    results <- list(.calibrate_one_station(
+      requested[[1L]], pso_control, seed, calibration, parameterization,
+      forcing_all = data, record = user_record,
+      calibration_targets = targets, parameter_bounds = parameter_bounds
+    ))
+  } else if (using_user_data) {
+    particle_workers <- min(cores, as.integer(pso_control$s))
+    cluster <- parallel::makeCluster(particle_workers, type = "PSOCK", outfile = "")
+    on.exit(parallel::stopCluster(cluster), add = TRUE)
+    package_library <- dirname(find.package("climbR"))
+    parallel::clusterCall(cluster, function(package_library) {
+      .libPaths(unique(c(package_library, .libPaths())))
+      suppressPackageStartupMessages(library(climbR))
+      NULL
+    }, package_library = package_library)
+    results <- list(.calibrate_one_station(
+      requested[[1L]], pso_control, seed, calibration, parameterization,
+      particle_cluster = cluster, forcing_all = data, record = user_record,
+      calibration_targets = targets, parameter_bounds = parameter_bounds
+    ))
+    parallel_mode <- "parallel_generation_synchronous_pso"
+  } else if (cores == 1L) {
     results <- lapply(
       requested, .calibrate_one_station,
       pso_control = pso_control, seed = seed,
-      calibration = calibration, parameterization = parameterization
+      calibration = calibration, parameterization = parameterization,
+      calibration_targets = targets, parameter_bounds = parameter_bounds
     )
   } else if (length(requested) == 1L) {
     particle_workers <- min(cores, as.integer(pso_control$s))
@@ -665,7 +839,8 @@ calibrate_climb <- function(station_id = NULL, cores = 1L, control = list(),
     }, package_library = package_library)
     results <- list(.calibrate_one_station(
       requested[[1L]], pso_control, seed, calibration, parameterization,
-      particle_cluster = cluster
+      particle_cluster = cluster, calibration_targets = targets,
+      parameter_bounds = parameter_bounds
     ))
     parallel_mode <- "parallel_generation_synchronous_pso"
   } else {
@@ -681,12 +856,17 @@ calibrate_climb <- function(station_id = NULL, cores = 1L, control = list(),
     parallel::clusterSetRNGStream(cluster, iseed = seed)
     results <- parallel::parLapply(
       cluster, requested,
-      function(id, pso_control, seed, calibration, parameterization) {
-        .calibrate_one_station(id, pso_control, seed, calibration, parameterization)
+      function(id, pso_control, seed, calibration, parameterization,
+               calibration_targets) {
+        .calibrate_one_station(
+          id, pso_control, seed, calibration, parameterization,
+          calibration_targets = calibration_targets
+        )
       },
       pso_control = pso_control,
       seed = seed, calibration = calibration,
-      parameterization = parameterization
+      parameterization = parameterization,
+      calibration_targets = targets
     )
     parallel_mode <- "parallel_across_stations"
   }
@@ -707,6 +887,8 @@ calibrate_climb <- function(station_id = NULL, cores = 1L, control = list(),
   }
   attr(output, "calibration") <- calibration
   attr(output, "parameterization") <- parameterization
+  attr(output, "ndomain") <- ndomain
+  attr(output, "calibration_targets") <- targets
 
   if (!is.null(output_file)) {
     if (length(output_file) != 1L || is.na(output_file) || !nzchar(output_file)) {
